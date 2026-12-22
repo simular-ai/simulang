@@ -82,6 +82,14 @@ You can also set `SIMULANG_JS` in the environment, or `npm install @simular-ai/s
 
 Use `simulang which` to see which copy a script resolves to.
 
+### Checking actions before they run
+
+```bash
+simulang run --verifier=enforce --verifier-task="Create a note titled Groceries" <script>
+```
+
+A model checks every action that changes something against the task and what is on screen, and the script stops at the first one that doesn't fit. `--verifier=shadow` only warns. `--verifier-model=` and `--verifier-threshold=` pick another model and how strict it is. The action and the accessibility tree, or a screenshot when there is no tree, go to the provider of the model. Scripts can also turn it on themselves with `enableVerifier()`.
+
 ## Authentication
 
 Scripts that hit hosted services need an OpenRouter API key. Set `OPENROUTER_API_KEY` in your environment before running a script:

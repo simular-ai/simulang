@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
-import { resolve as resolvePath } from 'node:path'
-import { resolveSimulangSpec, SIMULANG_JS } from './which.js'
+import { existsSync } from 'node:fs'
+import { join, resolve as resolvePath } from 'node:path'
+import { type VerifierFlags, verifierEnv } from './verifier.js'
+import { resolveSimulangSpec, SIMULANG_JS, whichSimulang } from './which.js'
 
 const LOADER_URL = new URL('./loader.js', import.meta.url)
 
@@ -25,6 +27,7 @@ export interface RunOptions {
   scriptPath: string | null
   scriptArgs?: string[]
   simulangPath?: string | null
+  verifier?: VerifierFlags
 }
 
 export async function run({
@@ -32,6 +35,7 @@ export async function run({
   scriptPath,
   scriptArgs = [],
   simulangPath = null,
+  verifier = {},
 }: RunOptions): Promise<number> {
   if (!interactive && !scriptPath) {
     throw new Error('Missing script path. Usage: simulang run [--simulang-js=<path>] <script>')
@@ -45,7 +49,7 @@ export async function run({
   // fallback so shells that still export it keep working.
   const effectiveSpec = simulangPath ?? process.env.SIMULANG_JS ?? process.env.SIMULANG_SIMULIB ?? null
 
-  const env: NodeJS.ProcessEnv = { ...process.env }
+  const env: NodeJS.ProcessEnv = { ...process.env, ...verifierEnv(verifier) }
   if (!env.OPENROUTER_API_KEY) {
     process.stderr.write(
       'simulang: warning: OPENROUTER_API_KEY is not set; scripts that hit hosted services will fail to authenticate.\n',
@@ -54,6 +58,18 @@ export async function run({
   if (effectiveSpec) {
     const result = await resolveSimulangSpec(effectiveSpec, { mode: 'install' })
     env.SIMULANG_JS = resolvePath(process.cwd(), result.path)
+  }
+
+  if (env.SIMULANG_VERIFIER && env.SIMULANG_VERIFIER !== 'off') {
+    // An older simulang-js ignores the variables, and the script would run
+    // unchecked.
+    const simulang = whichSimulang({ scriptPath, simulangOverride: env.SIMULANG_JS ?? null })
+    if (simulang && !existsSync(join(simulang.path, 'verifier.js'))) {
+      throw new Error(
+        `${SIMULANG_JS} ${simulang.version} at ${simulang.path} has no pre-action verifier. ` +
+          'Update it, or pick another one with --simulang-js=.',
+      )
+    }
   }
 
   const nodeArgs = interactive
