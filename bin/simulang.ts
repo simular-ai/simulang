@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveSimulangSpec, SIMULANG_JS, whichSimulang } from '../src/which.js'
 import { run, type RunOptions } from '../src/run.js'
+import { parseVerifierFlag, type VerifierFlags, verifierFlagsError } from '../src/verifier.js'
 import { parseInitClaudeFlags, runInitClaude } from '../src/init-claude.js'
 import { runSetup } from '../src/setup.js'
 import { maybeShowClaudeCodeHint, maybeShowMacosPermissionsHint } from '../src/first-run-hint.js'
@@ -22,6 +23,14 @@ const USAGE = `Usage:
   the tag \`latest\`. Versions and tags install on demand into a per-version
   cache and are reused on subsequent invocations.
 
+  run also takes flags that turn on the pre-action verifier, which has a model
+  check every action that changes something and stops the script at one that
+  doesn't fit the task (needs a simulang-js that has it):
+    --verifier=<enforce|shadow>    block such actions, or only warn about them
+    --verifier-task=<text>         what the script is meant to do (required)
+    --verifier-model=<alias>       default: openrouter_qwen3_8_27b
+    --verifier-threshold=<0..1>    default: the one calibrated for the model
+
   setup triggers the macOS Screen Recording, Accessibility, and Input Monitoring
   prompts so the host running simulang is auto-added to each list. No-op on
   Windows / Linux.
@@ -34,6 +43,8 @@ Environment:
   SIMULANG_JS  Same shape as --simulang-js=: a path, an exact version (e.g. 0.2.1), or
                        \`latest\`. Versions / tags install on demand into the per-version
                        cache. The --simulang-js= flag overrides this when both are set.
+  SIMULANG_VERIFIER, SIMULANG_VERIFIER_TASK, SIMULANG_VERIFIER_MODEL, SIMULANG_VERIFIER_THRESHOLD
+                       Same as the --verifier flags, which override them.
   OPENROUTER_API_KEY   Required by scripts that hit hosted services. \`simulang run\` warns
                        on stderr when unset, but still executes the script.
 `
@@ -43,6 +54,7 @@ interface ParsedScriptArgs {
   interactive: boolean
   scriptPath: string | null
   scriptArgs: string[]
+  verifier: VerifierFlags
 }
 
 type ParseResult = { args: ParsedScriptArgs } | { error: string }
@@ -128,7 +140,13 @@ async function printWhich({
 //
 // Returns `{ args }` on success or `{ error }` on a malformed flag.
 function parseScriptArgs(argv: string[]): ParseResult {
-  const args: ParsedScriptArgs = { simulangPath: null, interactive: false, scriptPath: null, scriptArgs: [] }
+  const args: ParsedScriptArgs = {
+    simulangPath: null,
+    interactive: false,
+    scriptPath: null,
+    scriptArgs: [],
+    verifier: {},
+  }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
 
@@ -142,12 +160,19 @@ function parseScriptArgs(argv: string[]): ParseResult {
     // messages always point users at the canonical `--simulang-js=` form.
     if (arg === '--simulang-js' || arg === '--simulib') {
       return { error: `Use --simulang-js=<path>, not ${arg} <path>.` }
-    } 
+    }
     const legacyPrefix = ['--simulang-js=', '--simulib='].find((p) => arg.startsWith(p))
     if (legacyPrefix) {
       const value = arg.slice(legacyPrefix.length)
       if (!value) return { error: `${legacyPrefix} requires a value (use --simulang-js=<path>).` }
       args.simulangPath = value
+      continue
+    }
+
+    const verifierFlag = parseVerifierFlag(arg)
+    if (verifierFlag) {
+      if ('error' in verifierFlag) return verifierFlag
+      Object.assign(args.verifier, verifierFlag.flags)
       continue
     }
 
@@ -222,6 +247,11 @@ async function main(): Promise<void> {
       process.exit(2)
     }
     const { args } = parsed
+    const verifierError = verifierFlagsError(args.verifier, { command: cmd })
+    if (verifierError) {
+      process.stderr.write(`${verifierError}\n\n${USAGE}`)
+      process.exit(2)
+    }
 
     if (cmd === 'run') {
       // Permissions only matter for actually running scripts. Skip the hint
@@ -235,7 +265,12 @@ async function main(): Promise<void> {
           process.stderr.write(`\`simulang run --interactive\` does not accept a script path or args.\n\n${USAGE}`)
           process.exit(2)
         }
-        const exitCode = await run({ interactive: true, scriptPath: null, simulangPath: args.simulangPath })
+        const exitCode = await run({
+          interactive: true,
+          scriptPath: null,
+          simulangPath: args.simulangPath,
+          verifier: args.verifier,
+        })
         process.exit(exitCode)
       }
       if (!args.scriptPath) {
@@ -246,6 +281,7 @@ async function main(): Promise<void> {
         scriptPath: args.scriptPath,
         scriptArgs: args.scriptArgs,
         simulangPath: args.simulangPath,
+        verifier: args.verifier,
       }
       const exitCode = await run(runOptions)
       process.exit(exitCode)
