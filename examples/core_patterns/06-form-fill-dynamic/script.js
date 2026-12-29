@@ -53,7 +53,7 @@ const now = new Date()
 const targetTime = roundToNearest(new Date(now.getTime() + 1 * 60 * 60 * 1000), 15)
 const chopeTimeLabel = formatChopeTime(targetTime)
 console.log(`Current time: ${now.toLocaleTimeString()}`)
-console.log(`Target booking time (1 hrs, rounded to 15 min): ${chopeTimeLabel}`)
+console.log(`Target booking time (1 hr, rounded to 15 min): ${chopeTimeLabel}`)
 
 // ─── Open browser ────────────────────────────────────────────────────────────
 

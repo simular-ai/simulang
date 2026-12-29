@@ -6,7 +6,7 @@ import { join, posix, win32 } from 'node:path'
 import { SIMULANG_JS } from './which.js'
 
 // All npm/network operations and on-disk cache layout for `--simulang-js=<version>`
-// live here. The resolver (resolver.ts) calls into this module — never the
+// live here. The resolver (which.ts) calls into this module — never the
 // other way around for installation work — so anything that touches `npm`,
 // writes to the cache, or knows where the cache lives is in this file.
 //
