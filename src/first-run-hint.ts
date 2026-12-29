@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readUserSkillVersion, type SyncResult } from './skill-sync.js'
 
-// One time nudge in the terminal driven by the result of an upstream
+// One-time nudge in the terminal driven by the result of an upstream
 // `maybeAutoUpdateSkill` call. The combinations are:
 //
 //   'updated' → auto-upgrade succeeded silently; no nudge needed
@@ -11,7 +11,7 @@ import { readUserSkillVersion, type SyncResult } from './skill-sync.js'
 //   'absent'  → no skill installed → nudge "run init-claude to install"
 //   'edited'  → user-edited stale skill → nudge "run init-claude --force to refresh"
 //
-// We marker on (cli, syncResult) so the user gets at most one nudge per
+// We key on (cli, syncResult) so the user gets at most one nudge per
 // transition. After an upgrade that flips the state (e.g. 'current' → 'edited'),
 // the marker no longer matches and the hint fires exactly once.
 
